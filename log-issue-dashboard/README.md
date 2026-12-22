@@ -17,8 +17,9 @@ A modern web-based dashboard for real-time log file monitoring with advanced ana
 ### Modern Web UI
 - **Beautiful Dashboard**: Clean, modern interface with dark/light theme support
 - **Responsive Design**: Works on desktop, tablet, and mobile devices
-- **Real-time Charts**: Visualize issue trends, severity distribution, and server breakdown
-- **Issue Details Modal**: Click any issue to see full stack trace and details
+- **Real-time Charts**: See issues per hour and per minute, and which servers they come from; click an hour or a server to filter
+- **Issue Details**: Click any issue to read its stack trace beside the list, or move with `j` and `k`
+- **Works Offline**: Fonts and charts are served by the app, with no CDN
 
 ### Persistent Storage (H2 Database)
 - **Data Persistence**: Issues survive application restarts with H2 file-based database
@@ -588,11 +589,16 @@ src/main/java/com/logdashboard/
     └── WebServer.java         # Embedded Tomcat setup
 
 src/main/resources/static/
-├── index.html                 # Dashboard HTML
-├── css/
-│   └── style.css             # Dashboard styles
+├── index.html                 # Dashboard (live issues)
+├── servers.html, vms.html     # Server and VM details
+├── dump-processing.html       # Database dump extraction
+├── config.html                # Watch directories and file patterns
+├── css/ui.css                 # All styles, light and dark
+├── img/, favicon.svg         # Logo: full (light and dark), mark and tab icon
+├── fonts/                     # Bundled Red Hat Text and Mono (SIL OFL 1.1)
 └── js/
-    └── app.js                # Dashboard JavaScript
+    ├── shell.js               # Shared navigation, theme, dialogs and helpers
+    └── app.js, servers.js, vms.js, dump-processing.js, config.js
 ```
 
 ## License

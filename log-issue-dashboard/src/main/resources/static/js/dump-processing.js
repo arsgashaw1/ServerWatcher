@@ -1,875 +1,288 @@
-// Dump Processing Management JavaScript
+/**
+ * Dump processing page: extraction configurations and the files each one has handled.
+ */
+(function () {
+    'use strict';
 
-// State
-let isAdmin = true; // Admin is always enabled for dump processing
-let configs = [];
-let selectedConfigId = null;
-let deleteConfigId = null;
-let currentFiles = []; // Store current files for filtering
-let currentFilter = 'ALL'; // Current filter status
+    const { icon, esc, api, toast, copy, confirmAction, bytes, count, state } = UI;
+    const $ = id => document.getElementById(id);
 
-// DOM Elements
-const configTableBody = document.getElementById('configTableBody');
-const filesTableBody = document.getElementById('filesTableBody');
-const filesSection = document.getElementById('filesSection');
-const selectedConfigName = document.getElementById('selectedConfigName');
-
-// Status elements
-const watcherStatus = document.getElementById('watcherStatus');
-const configCount = document.getElementById('configCount');
-const pendingCount = document.getElementById('pendingCount');
-const processingCount = document.getElementById('processingCount');
-const completedCount = document.getElementById('completedCount');
-const failedCount = document.getElementById('failedCount');
-
-// Admin elements
-const adminSection = document.getElementById('adminSection');
-const adminToggle = document.getElementById('adminToggle');
-const adminForm = document.getElementById('adminForm');
-const adminStatus = document.getElementById('adminStatus');
-const adminUsername = document.getElementById('adminUsername');
-const adminPassword = document.getElementById('adminPassword');
-const loginBtn = document.getElementById('loginBtn');
-
-// Modal elements
-const configModal = document.getElementById('configModal');
-const modalTitle = document.getElementById('modalTitle');
-const configForm = document.getElementById('configForm');
-const configIdInput = document.getElementById('configId');
-const serverNameInput = document.getElementById('serverName');
-const dbTypeInput = document.getElementById('dbType');
-const dbFolderInput = document.getElementById('dbFolder');
-const dumpFolderInput = document.getElementById('dumpFolder');
-const javaPathInput = document.getElementById('javaPath');
-const thresholdMinutesInput = document.getElementById('thresholdMinutes');
-const enabledInput = document.getElementById('enabled');
-const commandPreviewText = document.getElementById('commandPreviewText');
-const validationResult = document.getElementById('validationResult');
-
-// Buttons
-const addConfigBtn = document.getElementById('addConfigBtn');
-const modalClose = document.getElementById('modalClose');
-const cancelBtn = document.getElementById('cancelBtn');
-const saveBtn = document.getElementById('saveBtn');
-const validateBtn = document.getElementById('validateBtn');
-const closeFilesBtn = document.getElementById('closeFilesBtn');
-
-// Delete modal
-const deleteModal = document.getElementById('deleteModal');
-const deleteModalClose = document.getElementById('deleteModalClose');
-const deleteCancelBtn = document.getElementById('deleteCancelBtn');
-const deleteConfirmBtn = document.getElementById('deleteConfirmBtn');
-
-// Output modal
-const outputModal = document.getElementById('outputModal');
-const outputModalClose = document.getElementById('outputModalClose');
-const outputContent = document.getElementById('outputContent');
-const outputCloseBtn = document.getElementById('outputCloseBtn');
-
-// Theme toggle
-const themeToggle = document.getElementById('themeToggle');
-
-// Initialize
-document.addEventListener('DOMContentLoaded', () => {
-    loadConfigs();
-    loadStatus();
-    setupEventListeners();
-    loadTheme();
-    
-    // Show admin columns by default (no authentication required for dump processing)
-    showAdminColumns();
-    
-    // Hide admin login section since it's not needed
-    if (adminSection) {
-        adminSection.style.display = 'none';
-    }
-    
-    // Auto-refresh status every 30 seconds and configs every 60 seconds (skipped while the tab is hidden)
-    setInterval(() => { if (!document.hidden) loadStatus(); }, 30000);
-    setInterval(() => { if (!document.hidden) loadConfigs(); }, 60000);
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
-            loadStatus();
-        }
-    });
-});
-
-function setupEventListeners() {
-    // Admin toggle (if element exists)
-    if (adminToggle && adminForm) {
-        adminToggle.addEventListener('click', () => {
-            adminForm.style.display = adminForm.style.display === 'none' ? 'block' : 'none';
-            const toggleIcon = adminToggle.querySelector('.toggle-icon');
-            if (toggleIcon) {
-                toggleIcon.textContent = adminForm.style.display === 'none' ? '▼' : '▲';
-            }
-        });
-    }
-    
-    // Login (if admin elements exist)
-    if (loginBtn) loginBtn.addEventListener('click', validateCredentials);
-    if (adminPassword) adminPassword.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') validateCredentials();
-    });
-    
-    // Add config
-    if (addConfigBtn) addConfigBtn.addEventListener('click', () => {
-        openAddModal();
-    });
-    
-    // Modal controls
-    if (modalClose) modalClose.addEventListener('click', closeModal);
-    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
-    if (saveBtn) saveBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        saveConfig();
-    });
-    if (validateBtn) validateBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        validateConfig();
-    });
-    
-    // Prevent form submission (which would refresh the page)
-    if (configForm) configForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        saveConfig();
-    });
-    
-    // Delete modal
-    if (deleteModalClose) deleteModalClose.addEventListener('click', closeDeleteModal);
-    if (deleteCancelBtn) deleteCancelBtn.addEventListener('click', closeDeleteModal);
-    if (deleteConfirmBtn) deleteConfirmBtn.addEventListener('click', confirmDelete);
-    
-    // Output modal
-    if (outputModalClose) outputModalClose.addEventListener('click', closeOutputModal);
-    if (outputCloseBtn) outputCloseBtn.addEventListener('click', closeOutputModal);
-    
-    // Files section
-    if (closeFilesBtn) closeFilesBtn.addEventListener('click', () => {
-        if (filesSection) filesSection.style.display = 'none';
-        selectedConfigId = null;
-        currentFiles = [];
-        currentFilter = 'ALL';
-    });
-    
-    // File filter tabs
-    document.querySelectorAll('.filter-tab').forEach(tab => {
-        tab.addEventListener('click', () => setFileFilter(tab.dataset.filter));
-    });
-    
-    // File status cards (also work as filters)
-    document.querySelectorAll('.file-status-card').forEach(card => {
-        card.addEventListener('click', () => setFileFilter(card.dataset.filter));
-    });
-    
-    // Command preview updates
-    [serverNameInput, dbTypeInput, dbFolderInput, dumpFolderInput, javaPathInput]
-        .filter(input => input !== null)
-        .forEach(input => {
-            input.addEventListener('input', updateCommandPreview);
-            input.addEventListener('change', updateCommandPreview);
-        });
-    
-    // Theme toggle
-    if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
-    
-    // Close modals on outside click
-    window.addEventListener('click', (e) => {
-        if (e.target === configModal) closeModal();
-        if (e.target === deleteModal) closeDeleteModal();
-        if (e.target === outputModal) closeOutputModal();
-    });
-}
-
-// API Functions
-async function loadConfigs() {
-    try {
-        const response = await fetch('/dump/configs');
-        const data = await response.json();
-        configs = data.configs || [];
-        renderConfigs();
-    } catch (error) {
-        console.error('Error loading configs:', error);
-    }
-}
-
-async function loadStatus() {
-    try {
-        const response = await fetch('/dump/status');
-        const data = await response.json();
-        
-        watcherStatus.textContent = data.watcherRunning ? 'Running' : 'Stopped';
-        watcherStatus.style.color = data.watcherRunning ? 'var(--success-color)' : 'var(--danger-color)';
-        configCount.textContent = `${data.enabledConfigCount}/${data.configCount}`;
-        pendingCount.textContent = data.totalPending;
-        processingCount.textContent = data.currentlyProcessing;
-        completedCount.textContent = data.totalCompleted;
-        // Handle completedWithErrors count (new status)
-        const completedWithErrorsEl = document.getElementById('completedWithErrorsCount');
-        if (completedWithErrorsEl) {
-            completedWithErrorsEl.textContent = data.totalCompletedWithErrors || 0;
-        }
-        failedCount.textContent = data.totalFailed;
-    } catch (error) {
-        console.error('Error loading status:', error);
-    }
-}
-
-async function loadFilesForConfig(configId) {
-    try {
-        const response = await fetch(`/dump/configs/${configId}/files`);
-        const data = await response.json();
-        selectedConfigName.textContent = data.serverName;
-        currentFiles = data.files || [];
-        currentFilter = 'ALL';
-        updateFileStatusCounts();
-        renderFiles(filterFiles(currentFiles, currentFilter));
-        updateFilterTabs();
-        filesSection.style.display = 'block';
-        selectedConfigId = configId;
-    } catch (error) {
-        console.error('Error loading files:', error);
-    }
-}
-
-function updateFileStatusCounts() {
-    const counts = {
-        PENDING: 0,
-        PROCESSING: 0,
-        COMPLETED: 0,
-        COMPLETED_WITH_ERRORS: 0,
-        FAILED: 0
+    const FILE_STATES = {
+        PENDING: ['idle', 'Queued'],
+        PROCESSING: ['idle', 'Processing'],
+        COMPLETED: ['ok', 'Completed'],
+        COMPLETED_WITH_ERRORS: ['warning', 'With errors'],
+        FAILED: ['error', 'Failed']
     };
-    
-    currentFiles.forEach(file => {
-        if (counts.hasOwnProperty(file.status)) {
-            counts[file.status]++;
-        }
-    });
-    
-    document.getElementById('filePendingCount').textContent = counts.PENDING;
-    document.getElementById('fileProcessingCount').textContent = counts.PROCESSING;
-    document.getElementById('fileCompletedCount').textContent = counts.COMPLETED;
-    const completedWithErrorsEl = document.getElementById('fileCompletedWithErrorsCount');
-    if (completedWithErrorsEl) {
-        completedWithErrorsEl.textContent = counts.COMPLETED_WITH_ERRORS;
-    }
-    document.getElementById('fileFailedCount').textContent = counts.FAILED;
-}
+    const FIELDS = ['serverName', 'dbType', 'dbFolder', 'dumpFolder', 'javaPath'];
 
-function filterFiles(files, status) {
-    if (status === 'ALL') return files;
-    return files.filter(f => f.status === status);
-}
+    let configs = [];
+    let files = [];
+    let openConfig = null;
+    let filter = '';
+    let editing = null;
 
-function updateFilterTabs() {
-    document.querySelectorAll('.filter-tab').forEach(tab => {
-        tab.classList.toggle('active', tab.dataset.filter === currentFilter);
-    });
-    document.querySelectorAll('.file-status-card').forEach(card => {
-        card.classList.toggle('active', card.dataset.filter === currentFilter);
-    });
-}
+    // Loading --------------------------------------------------------------
 
-function setFileFilter(status) {
-    currentFilter = status;
-    updateFilterTabs();
-    renderFiles(filterFiles(currentFiles, currentFilter));
-}
-
-async function validateCredentials() {
-    const username = adminUsername.value;
-    const password = adminPassword.value;
-    
-    if (!username || !password) {
-        showAdminStatus('Please enter username and password', 'error');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/infra/auth/validate', {
-            headers: {
-                'X-Admin-Username': username,
-                'X-Admin-Password': password
-            }
-        });
-        
-        const data = await response.json();
-        
-        if (data.valid) {
-            isAdmin = true;
-            adminCredentials = { username, password };
-            sessionStorage.setItem('adminCredentials', JSON.stringify(adminCredentials));
-            showAdminStatus('Logged in successfully', 'success');
-            showAdminColumns();
-            loadConfigs();
-        } else {
-            isAdmin = false;
-            showAdminStatus(data.error || 'Invalid credentials', 'error');
-        }
-    } catch (error) {
-        console.error('Error validating credentials:', error);
-        showAdminStatus('Error validating credentials', 'error');
-    }
-}
-
-async function saveConfig() {
-    console.log('Save button clicked');
-    
-    const config = {
-        serverName: serverNameInput ? serverNameInput.value : '',
-        dbType: dbTypeInput ? dbTypeInput.value : '',
-        dbFolder: dbFolderInput ? dbFolderInput.value : '',
-        dumpFolder: dumpFolderInput ? dumpFolderInput.value : '',
-        javaPath: javaPathInput ? javaPathInput.value : '',
-        thresholdMinutes: parseInt(thresholdMinutesInput ? thresholdMinutesInput.value : '1') || 1,
-        enabled: enabledInput ? enabledInput.checked : true
-    };
-    
-    console.log('Saving config:', config);
-    
-    const id = configIdInput ? configIdInput.value : '';
-    const url = id ? `/dump/configs/${id}` : '/dump/configs';
-    const method = id ? 'PUT' : 'POST';
-    
-    console.log('URL:', url, 'Method:', method);
-    
-    try {
-        const response = await fetch(url, {
-            method,
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(config)
-        });
-        
-        const data = await response.json();
-        console.log('Save response:', data);
-        
-        if (response.ok) {
-            closeModal();
-            loadConfigs();
-            loadStatus();
-            alert('Configuration saved successfully!');
-        } else {
-            alert(data.error || 'Failed to save configuration');
-        }
-    } catch (error) {
-        console.error('Error saving config:', error);
-        alert('Error saving configuration: ' + error.message);
-    }
-}
-
-async function deleteConfig(id) {
-    deleteConfigId = id;
-    deleteModal.style.display = 'flex';
-}
-
-async function confirmDelete() {
-    if (!deleteConfigId) return;
-    
-    try {
-        const response = await fetch(`/dump/configs/${deleteConfigId}`, {
-            method: 'DELETE'
-        });
-        
-        if (response.ok) {
-            closeDeleteModal();
-            loadConfigs();
-            loadStatus();
-            if (selectedConfigId === deleteConfigId) {
-                filesSection.style.display = 'none';
-                selectedConfigId = null;
-            }
-        } else {
-            const data = await response.json();
-            alert(data.error || 'Failed to delete configuration');
-        }
-    } catch (error) {
-        console.error('Error deleting config:', error);
-        alert('Error deleting configuration');
-    }
-}
-
-async function triggerProcessing(configId) {
-    try {
-        const response = await fetch(`/dump/configs/${configId}/run`, {
-            method: 'POST'
-        });
-        
-        const data = await response.json();
-        
-        if (response.ok) {
-            alert(data.message || 'Processing triggered');
-            setTimeout(() => {
-                loadConfigs();
-                loadStatus();
-                if (selectedConfigId === configId) {
-                    loadFilesForConfig(configId);
-                }
-            }, 2000);
-        } else {
-            alert(data.error || 'Failed to trigger processing');
-        }
-    } catch (error) {
-        console.error('Error triggering processing:', error);
-        alert('Error triggering processing');
-    }
-}
-
-async function validateConfig() {
-    console.log('Validate button clicked');
-    
-    const config = {
-        serverName: serverNameInput ? serverNameInput.value : '',
-        dbType: dbTypeInput ? dbTypeInput.value : '',
-        dbFolder: dbFolderInput ? dbFolderInput.value : '',
-        dumpFolder: dumpFolderInput ? dumpFolderInput.value : '',
-        javaPath: javaPathInput ? javaPathInput.value : '',
-        thresholdMinutes: parseInt(thresholdMinutesInput ? thresholdMinutesInput.value : '1') || 1
-    };
-    
-    console.log('Validating config:', config);
-    
-    try {
-        const response = await fetch('/dump/validate', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(config)
-        });
-        
-        const data = await response.json();
-        console.log('Validation response:', data);
-        
-        if (validationResult) {
-            validationResult.style.display = 'block';
-            if (data.valid) {
-                validationResult.className = 'validation-result success';
-                validationResult.textContent = '✓ Configuration is valid';
-            } else {
-                validationResult.className = 'validation-result error';
-                validationResult.textContent = '✗ ' + (data.error || 'Invalid configuration');
-            }
-        } else {
-            // Fallback to alert if validationResult element not found
-            if (data.valid) {
-                alert('✓ Configuration is valid');
-            } else {
-                alert('✗ ' + (data.error || 'Invalid configuration'));
-            }
-        }
-    } catch (error) {
-        console.error('Error validating config:', error);
-        if (validationResult) {
-            validationResult.style.display = 'block';
-            validationResult.className = 'validation-result error';
-            validationResult.textContent = '✗ Error validating configuration: ' + error.message;
-        } else {
-            alert('Error validating configuration: ' + error.message);
+    async function loadConfigs() {
+        try {
+            configs = (await api('/dump/configs')).configs || [];
+            renderConfigs();
+        } catch (error) {
+            $('rows').innerHTML = `<tr><td colspan="7"><div class="empty"><strong>Configurations could not be loaded</strong>${esc(error.message)}</div></td></tr>`;
         }
     }
-}
 
-// Render Functions
-function renderConfigs() {
-    if (!configs || configs.length === 0) {
-        configTableBody.innerHTML = `
-            <tr class="empty-row">
-                <td colspan="8">
-                    <div class="empty-state">
-                        <div class="empty-icon">📦</div>
-                        <p>No dump processing configurations yet</p>
-                    </div>
+    async function loadStatus() {
+        try {
+            const s = await api('/dump/status');
+            const item = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+            $('status').innerHTML =
+                item('Watcher', s.watcherRunning ? state('ok', 'Running') : state('error', 'Stopped')) +
+                item('Enabled', `${count(s.enabledConfigCount)} of ${count(s.configCount)}`) +
+                item('Queued', count(s.totalPending)) +
+                item('Processing', count(s.currentlyProcessing)) +
+                item('Completed', count(s.totalCompleted)) +
+                item('With errors', count(s.totalCompletedWithErrors)) +
+                item('Failed', count(s.totalFailed));
+        } catch (error) {
+            console.error('Status:', error);
+        }
+    }
+
+    async function loadFiles(id, reveal) {
+        try {
+            const data = await api(`/dump/configs/${id}/files`);
+            if (openConfig !== id) filter = '';
+            openConfig = id;
+            files = data.files || [];
+            $('filesTitle').textContent = `Files for ${data.serverName}`;
+            $('filesSection').hidden = false;
+            renderFiles();
+            renderConfigs();
+            if (reveal) $('filesTitle').focus();
+        } catch (error) {
+            toast(`Files could not be loaded. ${error.message}`, 'error');
+        }
+    }
+
+    function refresh() {
+        loadConfigs();
+        loadStatus();
+        if (openConfig !== null) loadFiles(openConfig);
+    }
+
+    // Rendering ------------------------------------------------------------
+
+    function lastRun(c) {
+        if (!c.lastRunTime) return '<span class="muted">Never</span>';
+        const kind = { SUCCESS: ['ok', 'Succeeded'], FAILED: ['error', 'Failed'], RUNNING: ['idle', 'Running'] }[c.lastRunStatus]
+            || ['warning', c.lastRunStatus || 'Unknown'];
+        return `${state(...kind)}<span class="sub num">${esc(dateTime(c.lastRunTime))}</span>`;
+    }
+
+    function fileSummary(s) {
+        if (!s || !s.total) return 'No files yet';
+        const parts = [[s.pending, 'queued'], [s.processing, 'processing'], [s.completed, 'completed'], [s.completedWithErrors, 'with errors'], [s.failed, 'failed']];
+        return parts.filter(([n]) => n).map(([n, label]) => `${count(n)} ${label}`).join(', ');
+    }
+
+    function renderConfigs() {
+        $('rows').innerHTML = configs.map(c => `
+            <tr aria-selected="${c.id === openConfig}">
+                <td><button class="row-link" type="button" data-files="${c.id}" title="Show files">${esc(c.serverName)}</button></td>
+                <td>${esc({ SQLITE: 'SQLite', DATACOM: 'Datacom' }[c.dbType] || c.dbType)}</td>
+                <td class="wide mono">${esc(c.dumpFolder)}</td>
+                <td class="num">${esc(c.thresholdMinutes)} min</td>
+                <td>${c.enabled ? state('ok', 'Enabled') : state('idle', 'Paused')}<span class="sub">${fileSummary(c.stats)}</span></td>
+                <td>${lastRun(c)}</td>
+                <td class="actions">
+                    <button class="btn" type="button" data-run="${c.id}">${icon('play')}Run now</button>
+                    <button class="btn btn-quiet btn-icon" type="button" data-edit="${c.id}" aria-label="Edit ${esc(c.serverName)}" title="Edit">${icon('edit')}</button>
+                    <button class="btn btn-quiet btn-icon" type="button" data-delete="${c.id}" aria-label="Delete ${esc(c.serverName)}" title="Delete">${icon('trash')}</button>
                 </td>
-            </tr>
-        `;
-        return;
+            </tr>`).join('') ||
+            '<tr><td colspan="7"><div class="empty"><strong>No configurations yet</strong>Add one to start extracting dumps from a folder.</div></td></tr>';
     }
-    
-    configTableBody.innerHTML = configs.map((config, index) => `
-        <tr class="clickable-row" onclick="loadFilesForConfig(${config.id})">
-            <td>${index + 1}</td>
-            <td>${escapeHtml(config.serverName)}</td>
-            <td>${escapeHtml(config.dbType)}</td>
-            <td class="cell-truncate" title="${escapeHtml(config.dumpFolder)}">${escapeHtml(config.dumpFolder)}</td>
-            <td>${config.thresholdMinutes} min</td>
-            <td>
-                <span class="status-badge ${config.enabled ? 'enabled' : 'disabled'}">
-                    ${config.enabled ? 'Enabled' : 'Disabled'}
-                </span>
-                ${config.stats ? `
-                    <br><small style="color: var(--text-muted)">
-                        P:${config.stats.pending} / C:${config.stats.completed} / F:${config.stats.failed}
-                    </small>
-                ` : ''}
-            </td>
-            <td>
-                ${config.lastRunTime ? `
-                    <span class="last-run-info ${config.lastRunStatus === 'SUCCESS' ? 'success' : 'failed'}">
-                        ${formatDate(config.lastRunTime)}<br>
-                        ${config.lastRunStatus || '--'}
-                    </span>
-                ` : '<span class="last-run-info">Never</span>'}
-            </td>
-            <td class="admin-only" style="${isAdmin ? '' : 'display: none;'}" onclick="event.stopPropagation()">
-                <div class="action-buttons">
-                    <button class="btn btn-icon-sm btn-run" onclick="triggerProcessing(${config.id})" title="Run Now">▶</button>
-                    <button class="btn btn-icon-sm btn-secondary" onclick="editConfig(${config.id})" title="Edit">✏️</button>
-                    <button class="btn btn-icon-sm btn-danger" onclick="deleteConfig(${config.id})" title="Delete">🗑️</button>
-                </div>
-            </td>
-        </tr>
-    `).join('');
-}
 
-function renderFiles(files) {
-    if (!files || files.length === 0) {
-        const emptyMessage = currentFilter === 'ALL' 
-            ? 'No files tracked for this configuration'
-            : `No ${currentFilter.toLowerCase().replace('_', ' ')} files`;
-        filesTableBody.innerHTML = `
+    function renderFiles() {
+        const counts = {};
+        files.forEach(f => { counts[f.status] = (counts[f.status] || 0) + 1; });
+        $('fileFilters').innerHTML = [['', 'All', files.length], ...Object.entries(FILE_STATES).map(([k, [, label]]) => [k, label, counts[k] || 0])]
+            .map(([k, label, n]) => `<button type="button" data-filter="${k}" aria-pressed="${k === filter}">${label} <span class="num">${count(n)}</span></button>`).join('');
+
+        const visible = files.filter(f => !filter || f.status === filter);
+        $('fileRows').innerHTML = visible.map(f => `
             <tr>
-                <td colspan="8" style="text-align: center; padding: 2rem;">
-                    ${emptyMessage}
-                </td>
-            </tr>
-        `;
-        return;
+                <td class="wide mono" title="${esc(f.filePath)}">${esc(f.fileName)}</td>
+                <td class="num">${bytes(f.fileSize)}</td>
+                <td class="num" title="${esc(dateTime(f.firstSeenTime))}">${timeAgo(f.firstSeenTime)}</td>
+                <td>${state(...(FILE_STATES[f.status] || ['idle', f.status]))}</td>
+                <td class="num">${count(f.retryCount)}${f.retryCount > 0 && f.status === 'FAILED' ? '<span class="sub">Gave up</span>' : ''}</td>
+                <td class="num">${duration(f)}</td>
+                <td>${f.processOutput ? `<button class="btn" type="button" data-output="${f.id}">View output</button>` : '<span class="muted">None</span>'}</td>
+            </tr>`).join('') ||
+            `<tr><td colspan="7"><div class="empty">${files.length ? 'No files in this state' : 'No files have arrived in this folder yet'}</div></td></tr>`;
     }
-    
-    // Store file outputs in a map for safe retrieval (avoids HTML attribute injection)
-    window._fileOutputs = {};
-    files.forEach(file => {
-        if (file.processOutput) {
-            window._fileOutputs[file.id] = file.processOutput;
-        }
-    });
-    
-    filesTableBody.innerHTML = files.map(file => {
-        // Calculate process duration if available
-        // Note: processStartTime and processEndTime are ISO timestamp strings from the backend
-        let processTimeHtml = '--';
-        if (file.processStartTime && file.processEndTime) {
-            const startTime = new Date(file.processStartTime).getTime();
-            const endTime = new Date(file.processEndTime).getTime();
-            const durationMs = endTime - startTime;
-            const durationSec = Math.round(durationMs / 1000);
-            let statusClass = '';
-            if (file.status === 'COMPLETED') statusClass = 'success';
-            else if (file.status === 'COMPLETED_WITH_ERRORS') statusClass = 'warning';
-            else if (file.status === 'FAILED') statusClass = 'failed';
-            processTimeHtml = `<span class="process-time ${statusClass}">${formatDuration(durationSec)}</span>`;
-        } else if (file.processStartTime && file.status === 'PROCESSING') {
-            processTimeHtml = '<span class="process-time">In progress...</span>';
-        }
-        
-        // Status icon for better visibility
-        const statusIcons = {
-            'PENDING': '⏳',
-            'PROCESSING': '🔄',
-            'COMPLETED': '✅',
-            'COMPLETED_WITH_ERRORS': '⚠️',
-            'FAILED': '❌'
-        };
-        const statusIcon = statusIcons[file.status] || '';
-        
-        // Status display text (make COMPLETED_WITH_ERRORS more readable)
-        const statusText = file.status === 'COMPLETED_WITH_ERRORS' ? 'With Errors' : file.status;
-        
-        // Retry info with warning if retries > 0
-        let retryHtml = file.retryCount.toString();
-        if (file.retryCount > 0 && file.status === 'FAILED') {
-            retryHtml = `<span style="color: var(--danger-color)">${file.retryCount} (max reached)</span>`;
-        } else if (file.retryCount > 0) {
-            retryHtml = `<span style="color: var(--warning-color, #f39c12)">${file.retryCount}</span>`;
-        }
-        
-        // Check if output contains exceptions (for highlighting the View button)
-        const hasExceptions = file.processOutput && containsExceptions(file.processOutput);
-        const outputBtnClass = hasExceptions ? 'btn-warning' : 'btn-secondary';
-        const outputBtnTitle = hasExceptions ? 'View Output (contains exceptions!)' : 'View Output';
-        
-        // Row class based on status
-        let rowClass = '';
-        if (file.status === 'FAILED') rowClass = 'row-failed';
-        else if (file.status === 'COMPLETED_WITH_ERRORS') rowClass = 'row-warning';
-        
-        return `
-        <tr class="${rowClass}">
-            <td class="cell-truncate" title="${escapeHtml(file.fileName)}">${escapeHtml(file.fileName)}</td>
-            <td>${formatFileSize(file.fileSize)}</td>
-            <td><span title="${formatTimestamp(file.firstSeenTime)}">${formatTimeAgo(file.firstSeenTime)}</span></td>
-            <td>${file.ageMinutes} min</td>
-            <td>
-                <span class="status-badge ${file.status.toLowerCase().replace('_', '-')}">
-                    ${statusIcon} ${statusText}
-                </span>
-            </td>
-            <td>${retryHtml}</td>
-            <td>${processTimeHtml}</td>
-            <td>
-                ${file.processOutput ? `
-                    <button class="btn btn-sm ${outputBtnClass}" data-file-id="${file.id}" 
-                            onclick="showOutputById(this.dataset.fileId)" title="${outputBtnTitle}">
-                        ${hasExceptions ? '⚠️ View' : 'View'}
-                    </button>
-                ` : '--'}
-            </td>
-        </tr>
-    `}).join('');
-}
 
-/**
- * Checks if the output contains exception patterns.
- * This mirrors the backend detection for UI highlighting.
- */
-function containsExceptions(output) {
-    if (!output) return false;
-    
-    const exceptionPatterns = [
-        /Exception\s*:/i,
-        /^\s*at\s+[\w.$]+\([^)]+\)\s*$/m, // Stack trace line
-        /java\.lang\.\w*Exception/i,
-        /java\.io\.\w*Exception/i,
-        /java\.sql\.\w*Exception/i,
-        /SQL\s*Error/i,
-        /SQLSTATE/i,
-        /^ERROR[:\s]/im,
-        /\bFATAL\b/i,
-        /\bOOM\b|OutOfMemory/i,
-        /NullPointerException/i,
-        /ArrayIndexOutOfBoundsException/i,
-        /ClassNotFoundException/i,
-        /NoSuchMethodException/i,
-        /FileNotFoundException/i,
-        /IOException/i,
-        /SQLException/i,
-        /extraction\s+failed/i,
-        /database\s+error/i,
-        /connection\s+failed/i,
-        /unable\s+to\s+(open|read|write|connect)/i
-    ];
-    
-    return exceptionPatterns.some(pattern => pattern.test(output));
-}
+    // Any line that reports a problem, so that it stands out in long output
+    const PROBLEM = /exception\b|SQL\s*Error|SQLSTATE|^\s*ERROR\b|\bFATAL\b|OutOfMemory|extraction\s+failed|connection\s+failed|unable\s+to\s+(open|read|write|connect)/i;
 
-// Modal Functions
-function openAddModal() {
-    modalTitle.textContent = 'Add Dump Processing Configuration';
-    configForm.reset();
-    configIdInput.value = '';
-    enabledInput.checked = true;
-    thresholdMinutesInput.value = '1';
-    validationResult.style.display = 'none';
-    updateCommandPreview();
-    configModal.style.display = 'flex';
-}
+    function showOutput(file) {
+        $('outputDialogTitle').textContent = `Output for ${file.fileName}`;
+        $('output').innerHTML = file.processOutput.split('\n').map(line =>
+            PROBLEM.test(line) ? `<span class="cause-line">${esc(line)}</span>`
+                : /^\s*at\s/.test(line) ? `<span class="frame-line">${esc(line)}</span>` : esc(line)).join('\n');
+        $('copyOutput').onclick = () => copy(file.processOutput, 'Output copied');
+        $('outputDialog').showModal();
+    }
 
-function editConfig(id) {
-    const config = configs.find(c => c.id === id);
-    if (!config) return;
-    
-    modalTitle.textContent = 'Edit Dump Processing Configuration';
-    configIdInput.value = config.id;
-    serverNameInput.value = config.serverName || '';
-    dbTypeInput.value = config.dbType || '';
-    dbFolderInput.value = config.dbFolder || '';
-    dumpFolderInput.value = config.dumpFolder || '';
-    javaPathInput.value = config.javaPath || '';
-    thresholdMinutesInput.value = config.thresholdMinutes || 1;
-    enabledInput.checked = config.enabled !== false;
-    validationResult.style.display = 'none';
-    updateCommandPreview();
-    configModal.style.display = 'flex';
-}
+    // Editing --------------------------------------------------------------
 
-function closeModal() {
-    configModal.style.display = 'none';
-    configForm.reset();
-}
+    function formValues() {
+        const values = { thresholdMinutes: parseInt($('thresholdMinutes').value, 10) || 1, enabled: $('enabled').checked };
+        FIELDS.forEach(f => { values[f] = $(f).value.trim(); });
+        return values;
+    }
 
-function closeDeleteModal() {
-    deleteModal.style.display = 'none';
-    deleteConfigId = null;
-}
+    function showNote(message, kind = 'error') {
+        const el = $('editor').querySelector('[data-error]');
+        el.className = `note note-${kind}`;
+        el.textContent = message;
+        el.hidden = !message;
+        if (message) el.scrollIntoView({ block: 'nearest' });
+    }
 
-function closeOutputModal() {
-    outputModal.style.display = 'none';
-}
+    function open(config) {
+        editing = config ? config.id : null;
+        $('editorTitle').textContent = config ? `Edit ${config.serverName}` : 'Add configuration';
+        FIELDS.forEach(f => { $(f).value = config ? config[f] || '' : ''; });
+        $('thresholdMinutes').value = config ? config.thresholdMinutes || 1 : 1;
+        $('enabled').checked = config ? config.enabled !== false : true;
+        showNote('');
+        previewCommand();
+        $('editor').showModal();
+        $('serverName').focus();
+    }
 
-function showOutput(output) {
-    if (!output) {
-        outputContent.textContent = 'No output available';
-        outputContent.className = 'output-content';
-    } else {
-        // Highlight exceptions in the output
-        const highlightedOutput = highlightExceptions(output);
-        outputContent.innerHTML = highlightedOutput;
-        
-        // Add warning class if exceptions found
-        if (containsExceptions(output)) {
-            outputContent.className = 'output-content has-exceptions';
-        } else {
-            outputContent.className = 'output-content';
+    function previewCommand() {
+        const v = formValues();
+        const quote = p => `'${p.replace(/'/g, "'\\''")}'`;
+        $('command').textContent = `cd ${quote(v.dbFolder || '<script folder>')} && ./ExtractMDB.do.sh ${v.dbType || '<type>'} ${quote(v.javaPath || '<java path>')} ${quote(v.dumpFolder || '<dump folder>')}`;
+    }
+
+    async function save(event) {
+        event.preventDefault();
+        try {
+            await api(editing === null ? '/dump/configs' : `/dump/configs/${editing}`, {
+                method: editing === null ? 'POST' : 'PUT', json: formValues()
+            });
+            $('editor').close();
+            toast(editing === null ? 'Configuration added' : 'Configuration saved');
+            refresh();
+        } catch (error) {
+            showNote(error.message);
         }
     }
-    outputModal.style.display = 'flex';
-}
 
-function showOutputById(fileId) {
-    const output = window._fileOutputs ? window._fileOutputs[fileId] : null;
-    showOutput(output);
-}
-
-/**
- * Highlights exception patterns in the output for better visibility.
- */
-function highlightExceptions(output) {
-    if (!output) return '';
-    
-    // Escape HTML first
-    let escaped = escapeHtml(output);
-    
-    // Define patterns to highlight
-    const highlightPatterns = [
-        { pattern: /(Exception\s*:[^\n]*)/gi, class: 'exception-line' },
-        { pattern: /(^\s*at\s+[\w.$]+\([^)]+\)\s*$)/gm, class: 'stacktrace-line' },
-        { pattern: /(java\.lang\.\w*Exception)/gi, class: 'exception-name' },
-        { pattern: /(java\.io\.\w*Exception)/gi, class: 'exception-name' },
-        { pattern: /(java\.sql\.\w*Exception)/gi, class: 'exception-name' },
-        { pattern: /(SQL\s*Error[^\n]*)/gi, class: 'error-line' },
-        { pattern: /(SQLSTATE[^\n]*)/gi, class: 'error-line' },
-        { pattern: /(^ERROR[:\s][^\n]*)/gim, class: 'error-line' },
-        { pattern: /(\bFATAL\b[^\n]*)/gi, class: 'error-line' },
-        { pattern: /(NullPointerException)/gi, class: 'exception-name' },
-        { pattern: /(OutOfMemory\w*)/gi, class: 'exception-name' },
-        { pattern: /(IOException)/gi, class: 'exception-name' },
-        { pattern: /(SQLException)/gi, class: 'exception-name' }
-    ];
-    
-    // Apply highlighting
-    for (const { pattern, class: className } of highlightPatterns) {
-        escaped = escaped.replace(pattern, `<span class="${className}">$1</span>`);
+    async function validate() {
+        try {
+            const { enabled, ...values } = formValues();
+            const result = await api('/dump/validate', { method: 'POST', json: values });
+            if (result.valid) showNote('These settings work.', 'ok'); else showNote(result.error || 'These settings do not work.');
+        } catch (error) {
+            showNote(error.message);
+        }
     }
-    
-    return escaped;
-}
 
-function updateCommandPreview() {
-    const dbType = dbTypeInput ? dbTypeInput.value || '<DB_TYPE>' : '<DB_TYPE>';
-    const javaPath = javaPathInput ? javaPathInput.value || '<JAVA_PATH>' : '<JAVA_PATH>';
-    const dumpFolder = dumpFolderInput ? dumpFolderInput.value || '<DUMP_FOLDER>' : '<DUMP_FOLDER>';
-    const dbFolder = dbFolderInput ? dbFolderInput.value || '<DB_FOLDER>' : '<DB_FOLDER>';
-    
-    // Quote paths to handle spaces - using single quotes with escaped single quotes within
-    const quotePath = (p) => "'" + p.replace(/'/g, "'\\''") + "'";
-    
-    // Simple command: cd to folder and run script
-    const command = `cd ${quotePath(dbFolder)} && ./ExtractMDB.do.sh ${dbType} ${quotePath(javaPath)} ${quotePath(dumpFolder)}`;
-    
-    if (commandPreviewText) commandPreviewText.textContent = command;
-}
-
-// Helper Functions
-function showAdminStatus(message, type) {
-    adminStatus.textContent = message;
-    adminStatus.className = 'admin-status ' + type;
-    adminStatus.style.display = 'block';
-}
-
-function showAdminRequired() {
-    adminForm.style.display = 'block';
-    adminToggle.querySelector('.toggle-icon').textContent = '▲';
-    showAdminStatus('Admin login required for this action', 'error');
-}
-
-function showAdminColumns() {
-    document.querySelectorAll('.admin-only').forEach(el => {
-        el.style.display = '';
-    });
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
-
-function formatDate(dateStr) {
-    if (!dateStr) return '--';
-    try {
-        const date = new Date(dateStr);
-        return date.toLocaleString();
-    } catch {
-        return dateStr;
+    async function remove(config) {
+        const yes = await confirmAction({
+            title: `Delete ${config.serverName}?`,
+            message: 'New dumps in its folder will no longer be processed, and its file history is deleted. The dump files stay where they are.',
+            action: 'Delete configuration'
+        });
+        if (!yes) return;
+        try {
+            await api(`/dump/configs/${config.id}`, { method: 'DELETE' });
+            if (openConfig === config.id) closeFiles();
+            toast('Configuration deleted');
+            refresh();
+        } catch (error) {
+            toast(`Configuration was not deleted. ${error.message}`, 'error');
+        }
     }
-}
 
-function formatFileSize(bytes) {
-    if (!bytes || bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
-
-function formatDuration(seconds) {
-    if (seconds < 60) return `${seconds}s`;
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    if (mins < 60) return `${mins}m ${secs}s`;
-    const hours = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return `${hours}h ${remMins}m`;
-}
-
-function formatTimestamp(timestamp) {
-    if (!timestamp) return '--';
-    try {
-        const date = new Date(timestamp);
-        return date.toLocaleString();
-    } catch {
-        return '--';
+    async function run(config) {
+        try {
+            const data = await api(`/dump/configs/${config.id}/run`, { method: 'POST' });
+            toast(data.message || `Started processing for ${config.serverName}`);
+            setTimeout(refresh, 2000);
+        } catch (error) {
+            toast(`Processing did not start. ${error.message}`, 'error');
+        }
     }
-}
 
-function formatTimeAgo(timestamp) {
-    if (!timestamp) return '--';
-    try {
-        const now = Date.now();
-        const diff = now - timestamp;
-        const mins = Math.floor(diff / 60000);
-        
+    function closeFiles() {
+        openConfig = null;
+        files = [];
+        $('filesSection').hidden = true;
+        renderConfigs();
+    }
+
+    // Formatting -----------------------------------------------------------
+
+    function dateTime(value) {
+        const d = new Date(value);
+        return isNaN(d) ? String(value || '') : d.toLocaleString();
+    }
+
+    function timeAgo(value) {
+        const mins = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
+        if (isNaN(mins)) return '';
         if (mins < 1) return 'Just now';
-        if (mins < 60) return `${mins}m ago`;
-        
+        if (mins < 60) return `${mins} min ago`;
         const hours = Math.floor(mins / 60);
-        if (hours < 24) return `${hours}h ago`;
-        
-        const days = Math.floor(hours / 24);
-        return `${days}d ago`;
-    } catch {
-        return '--';
+        return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
     }
-}
 
-// Theme
-function loadTheme() {
-    const theme = localStorage.getItem('theme') || 'light';
-    document.documentElement.setAttribute('data-theme', theme);
-    themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
-}
+    function duration(f) {
+        if (f.status === 'PROCESSING') return '<span class="muted">Still running</span>';
+        if (!f.processStartTime || !f.processEndTime) return '';
+        const s = Math.max(0, Math.round((new Date(f.processEndTime) - new Date(f.processStartTime)) / 1000));
+        if (s < 60) return `${s} s`;
+        if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
+        return `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+    }
 
-function toggleTheme() {
-    const currentTheme = document.documentElement.getAttribute('data-theme');
-    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', newTheme);
-    localStorage.setItem('theme', newTheme);
-    themeToggle.textContent = newTheme === 'dark' ? '☀️' : '🌙';
-}
+    document.addEventListener('DOMContentLoaded', () => {
+        $('addBtn').addEventListener('click', () => open(null));
+        $('editorForm').addEventListener('submit', save);
+        $('editorForm').addEventListener('input', previewCommand);
+        $('validateBtn').addEventListener('click', validate);
+        $('closeFiles').addEventListener('click', closeFiles);
+        $('rows').addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            const [action, id] = Object.entries(b.dataset)[0];
+            const config = configs.find(c => String(c.id) === id);
+            if (!config) return;
+            ({ files: () => loadFiles(config.id, true), run: () => run(config), edit: () => open(config), delete: () => remove(config) })[action]();
+        });
+        $('fileFilters').addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            filter = b.dataset.filter;
+            renderFiles();
+            $('fileFilters').querySelector(`[data-filter="${filter}"]`).focus();
+        });
+        $('fileRows').addEventListener('click', e => {
+            const b = e.target.closest('[data-output]');
+            if (b) showOutput(files.find(f => String(f.id) === b.dataset.output));
+        });
+
+        refresh();
+        setInterval(() => { if (!document.hidden) loadStatus(); }, 30000);
+        setInterval(() => { if (!document.hidden) loadConfigs(); }, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
+    });
+})();

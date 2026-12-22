@@ -3,294 +3,132 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel | Log Monitoring</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/infra.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Pinned: an unversioned URL silently picks up new major versions that can break the charts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <title>Sentinel | Dashboard</title>
+    <!-- ?v= changes with the UI: css and js are cached for an hour -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/ui.css?v=3">
+    <script src="/js/shell.js?v=3"></script>
 </head>
 <body>
-    <div id="app">
-        <!-- Header -->
-        <header class="header">
-            <div class="header-left">
-                <h1>
-                    <span class="logo">🛡️</span>
-                    Sentinel
-                </h1>
-                <span class="version">v2.0</span>
+<div class="frame">
+    <header class="rail" id="rail">
+        <div class="link-state" id="connectionStatus" role="status"><span class="label">Connecting</span></div>
+        <div class="viewers">
+            <button class="rail-tool" type="button" id="viewersBtn" aria-expanded="false" aria-controls="viewersPop" data-icon="eye"><span id="viewersCount">0 viewing</span></button>
+            <div class="viewers-pop" id="viewersPop" hidden><h3>Viewing now</h3><ul id="viewersList"></ul></div>
+        </div>
+        <button class="rail-tool" type="button" id="notifyToggle"></button>
+        <button class="rail-tool" type="button" id="refreshBtn" data-icon="refresh" title="Refresh"><span class="label">Refresh</span></button>
+    </header>
+    <main class="issues">
+        <section class="day" aria-labelledby="dayTitle">
+            <div class="day-text">
+                <h1 id="dayTitle">Last 24 hours</h1>
+                <p id="daySummary">Loading issues</p>
             </div>
-            <nav class="header-nav">
-                <a href="/" class="nav-link active">Dashboard</a>
-                <a href="/servers.html" class="nav-link">Servers</a>
-                <a href="/vms.html" class="nav-link">VMs</a>
-                <a href="/dump-processing.html" class="nav-link">Dump Processing</a>
-                <a href="/config.html" class="nav-link">Config</a>
-            </nav>
-            <div class="header-right">
-                <div class="viewers-indicator" id="viewersIndicator" title="Click to see viewers">
-                    <span class="viewers-icon">👁️</span>
-                    <span class="viewers-count" id="viewersCount">0</span>
-                    <span class="viewers-label">viewing</span>
-                    <div class="viewers-dropdown" id="viewersDropdown">
-                        <div class="viewers-dropdown-header">Active Viewers</div>
-                        <div class="viewers-list" id="viewersList">
-                            <div class="viewer-item">No viewers</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="connection-status" id="connectionStatus">
-                    <span class="status-dot"></span>
-                    <span class="status-text">Connecting...</span>
-                </div>
-                <button class="btn btn-icon" id="notifyToggle" title="Notify me about critical issues">
-                    🔕
-                </button>
-                <button class="btn btn-icon" id="themeToggle" title="Toggle theme">
-                    🌙
-                </button>
-                <button class="btn btn-icon" id="refreshBtn" title="Refresh">
-                    🔄
-                </button>
-            </div>
-        </header>
-
-        <!-- Stats Cards -->
-        <section class="stats-section">
-            <div class="stats-grid">
-                <div class="stat-card stat-total">
-                    <div class="stat-icon">📋</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statTotal">0</div>
-                        <div class="stat-label">Total Issues</div>
-                    </div>
-                </div>
-                <div class="stat-card stat-critical">
-                    <div class="stat-icon">🔴</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statCritical">0</div>
-                        <div class="stat-label">Critical</div>
-                    </div>
-                </div>
-                <div class="stat-card stat-exception">
-                    <div class="stat-icon">❌</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statException">0</div>
-                        <div class="stat-label">Exceptions</div>
-                    </div>
-                </div>
-                <div class="stat-card stat-error">
-                    <div class="stat-icon">⚠️</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statError">0</div>
-                        <div class="stat-label">Errors</div>
-                    </div>
-                </div>
-                <div class="stat-card stat-warning">
-                    <div class="stat-icon">⚡</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statWarning">0</div>
-                        <div class="stat-label">Warnings</div>
-                    </div>
-                </div>
-                <div class="stat-card stat-rate">
-                    <div class="stat-icon">📈</div>
-                    <div class="stat-content">
-                        <div class="stat-value" id="statRate">0</div>
-                        <div class="stat-label">Issues/min</div>
-                    </div>
-                </div>
+            <div>
+                <div class="hours" id="hours"></div>
+                <div class="hour-labels" id="hourLabels" aria-hidden="true"></div>
             </div>
         </section>
 
-        <!-- Main Content -->
-        <main class="main-content">
-            <!-- Left Panel: Issue List -->
-            <section class="issues-panel">
-                <div class="panel-header">
-                    <h2>Live Issues</h2>
-                    <span class="issue-count" id="issueCount">(0 issues)</span>
-                </div>
-                
-                <!-- Filter Bar -->
-                <div class="filter-bar">
-                    <div class="filter-row">
-                        <div class="filter-group filter-group-search">
-                            <label for="searchFilter">Search</label>
-                            <input type="search" id="searchFilter" class="filter-input"
-                                   placeholder="Message, type, file or stack trace (press /)" autocomplete="off">
-                        </div>
-                        <div class="filter-group">
-                            <label for="severityFilter">Severity</label>
-                            <select id="severityFilter" class="filter-select">
-                                <option value="">All</option>
-                                <option value="CRITICAL">🔴 Critical</option>
-                                <option value="EXCEPTION">❌ Exception</option>
-                                <option value="ERROR">⚠️ Error</option>
-                                <option value="WARNING">⚡ Warning</option>
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <label for="serverFilter">Server</label>
-                            <select id="serverFilter" class="filter-select">
-                                <option value="">All Servers</option>
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <label for="dateFromFilter">From</label>
-                            <input type="datetime-local" id="dateFromFilter" class="filter-input">
-                        </div>
-                        <div class="filter-group">
-                            <label for="dateToFilter">To</label>
-                            <input type="datetime-local" id="dateToFilter" class="filter-input">
-                        </div>
-                    </div>
-                    <div class="filter-actions">
-                        <button class="btn btn-sm btn-secondary" id="quickFilterToday" title="Today">Today</button>
-                        <button class="btn btn-sm btn-secondary" id="quickFilter7d" title="Last 7 Days">7d</button>
-                        <button class="btn btn-sm btn-secondary" id="quickFilter30d" title="Last 30 Days">30d</button>
-                        <button class="btn btn-sm btn-secondary" id="clearFilters" title="Clear Filters">Clear</button>
-                        <div class="filter-spacer"></div>
-                        <button class="btn btn-sm btn-secondary" id="exportBtn" title="Export Issues">📥 Export</button>
-                        <button class="btn btn-sm btn-secondary" id="clearBtn" title="Clear All Issues">🗑️ Clear All</button>
-                    </div>
-                </div>
-                
-                <!-- Pagination Info -->
-                <div class="pagination-bar" id="paginationBar">
-                    <span class="pagination-info" id="paginationInfo">Showing 0-0 of 0</span>
-                    <div class="pagination-controls">
-                        <button class="btn btn-sm btn-icon" id="prevPage" disabled>◀</button>
-                        <span class="page-number" id="pageNumber">1</span>
-                        <button class="btn btn-sm btn-icon" id="nextPage" disabled>▶</button>
-                    </div>
-                    <select id="pageSize" class="filter-select page-size-select">
+        <div class="filters">
+            <div class="search" data-icon="search">
+                <label class="sr-only" for="searchFilter">Search issues</label>
+                <input type="search" id="searchFilter" class="field" autocomplete="off"
+                       placeholder="Search message, type, file or stack trace (press /)">
+            </div>
+            <label class="sr-only" for="serverFilter">Server</label>
+            <select id="serverFilter" class="field"><option value="">All servers</option></select>
+            <label class="sr-only" for="timeFilter">Time range</label>
+            <select id="timeFilter" class="field">
+                <option value="">Any time</option>
+                <option value="today">Today</option>
+                <option value="7d">Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="custom">Custom range</option>
+            </select>
+            <div class="range" id="customRange" hidden>
+                <label class="sr-only" for="dateFrom">From</label>
+                <input type="datetime-local" id="dateFrom" class="field">
+                <span>to</span>
+                <label class="sr-only" for="dateTo">To</label>
+                <input type="datetime-local" id="dateTo" class="field">
+            </div>
+            <button class="btn-text" type="button" id="clearFilters" hidden>Clear filters</button>
+            <button class="btn" type="button" id="exportBtn" data-icon="download">Export</button>
+            <button class="btn" type="button" id="clearBtn" data-icon="trash">Delete all</button>
+        </div>
+
+        <div class="bench" id="bench">
+            <section class="sheet" aria-label="Issues">
+                <div class="tabs" id="severityTabs"></div>
+                <div class="log" id="issuesList"></div>
+                <div class="pager">
+                    <span class="grow num" id="paginationInfo"></span>
+                    <label class="sr-only" for="pageSize">Issues per page</label>
+                    <select id="pageSize" class="field">
                         <option value="25">25 per page</option>
                         <option value="50" selected>50 per page</option>
                         <option value="100">100 per page</option>
                         <option value="200">200 per page</option>
                     </select>
-                </div>
-                
-                <div class="issues-list" id="issuesList">
-                    <div class="empty-state">
-                        <div class="empty-icon">🔍</div>
-                        <p>No issues detected yet</p>
-                        <p class="empty-hint">Issues will appear here in real-time</p>
-                    </div>
+                    <button class="btn btn-icon" type="button" id="prevPage" data-icon="prev" aria-label="Newer issues" disabled></button>
+                    <button class="btn btn-icon" type="button" id="nextPage" data-icon="next" aria-label="Older issues" disabled></button>
                 </div>
             </section>
 
-            <!-- Right Panel: Charts & Analysis -->
-            <aside class="analysis-panel">
-                <!-- Tabs -->
-                <div class="tabs">
-                    <button class="tab active" data-tab="charts">Charts</button>
-                    <button class="tab" data-tab="analysis">Analysis</button>
-                    <button class="tab" data-tab="anomalies">Anomalies</button>
-                </div>
-
-                <!-- Charts Tab -->
-                <div class="tab-content active" id="tab-charts">
-                    <div class="chart-container">
-                        <h3>Issues Trend (Last 10 min)</h3>
-                        <canvas id="trendChart"></canvas>
-                    </div>
-                    <div class="chart-container">
-                        <h3>Severity Distribution</h3>
-                        <canvas id="severityChart"></canvas>
-                    </div>
-                    <div class="chart-container">
-                        <h3>Issues by Server</h3>
-                        <canvas id="serverChart"></canvas>
-                    </div>
-                </div>
-
-                <!-- Analysis Tab -->
-                <div class="tab-content" id="tab-analysis">
-                    <div class="analysis-section">
-                        <h3>Top Exception Types</h3>
-                        <div id="topExceptions" class="analysis-list"></div>
-                    </div>
-                    <div class="analysis-section">
-                        <h3>Most Affected Files</h3>
-                        <div id="affectedFiles" class="analysis-list"></div>
-                    </div>
-                    <div class="analysis-section">
-                        <h3>Server Health</h3>
-                        <div id="serverHealth" class="health-grid"></div>
-                    </div>
-                    <div class="analysis-section">
-                        <h3>Recurring Issues</h3>
-                        <div id="recurringIssues" class="analysis-list"></div>
-                    </div>
-                </div>
-
-                <!-- Anomalies Tab -->
-                <div class="tab-content" id="tab-anomalies">
-                    <div id="anomaliesList" class="anomalies-list">
-                        <div class="empty-state small">
-                            <p>No anomalies detected</p>
-                        </div>
-                    </div>
+            <aside class="side" id="side" aria-label="Details">
+                <div id="detail" hidden></div>
+                <div id="overview">
+                    <section id="anomalySection" hidden>
+                        <h2>Unusual activity</h2>
+                        <div id="anomalies"></div>
+                    </section>
+                    <section>
+                        <h2>Last 10 minutes</h2>
+                        <div class="minutes" id="minutes"></div>
+                        <div class="minutes-ends num" id="minutesEnds"></div>
+                    </section>
+                    <section>
+                        <h2>Issues by server</h2>
+                        <ul class="rank" id="byServer"></ul>
+                    </section>
+                    <section>
+                        <h2>Most common types</h2>
+                        <ul class="rank" id="byType"></ul>
+                    </section>
+                    <section>
+                        <h2>Most affected files</h2>
+                        <ul class="rank" id="byFile"></ul>
+                    </section>
+                    <section id="recurringSection" hidden>
+                        <h2>Recurring messages</h2>
+                        <ul class="rank" id="recurring"></ul>
+                    </section>
+                    <section id="causeSection" hidden>
+                        <h2>Where to look first</h2>
+                        <ul class="rank" id="causes"></ul>
+                    </section>
                 </div>
             </aside>
-        </main>
+        </div>
+    </main>
 
-        <!-- Issue Detail Modal -->
-        <div class="modal" id="issueModal">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="modalTitle">Issue Details</h2>
-                    <button class="modal-close" id="modalClose">&times;</button>
-                </div>
-                <div class="modal-body" id="modalBody">
-                    <!-- Populated by JS -->
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="acknowledgeBtn">Acknowledge</button>
-                    <button class="btn btn-primary" id="copyStackTrace">Copy Stack Trace</button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Export Modal -->
-        <div class="modal" id="exportModal">
-            <div class="modal-content modal-sm">
-                <div class="modal-header">
-                    <h2>Export Issues</h2>
-                    <button class="modal-close" id="exportModalClose">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <p class="export-info">Export <strong id="exportCount">0</strong> issues with current filters applied.</p>
-                    <div class="export-options">
-                        <div class="export-option">
-                            <input type="radio" id="exportJson" name="exportFormat" value="json" checked>
-                            <label for="exportJson">
-                                <span class="export-format-icon">📄</span>
-                                <span class="export-format-name">JSON</span>
-                                <span class="export-format-desc">Machine-readable format</span>
-                            </label>
-                        </div>
-                        <div class="export-option">
-                            <input type="radio" id="exportCsv" name="exportFormat" value="csv">
-                            <label for="exportCsv">
-                                <span class="export-format-icon">📊</span>
-                                <span class="export-format-name">CSV</span>
-                                <span class="export-format-desc">Spreadsheet compatible</span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="exportCancelBtn">Cancel</button>
-                    <button class="btn btn-primary" id="exportConfirmBtn">📥 Download</button>
-                </div>
-            </div>
-        </div>
+<dialog id="exportDialog" aria-labelledby="exportDialogTitle">
+    <div class="dialog-head">
+        <h2 id="exportDialogTitle">Export issues</h2>
+        <button class="btn btn-quiet btn-icon" type="button" data-close data-icon="close" aria-label="Close"></button>
     </div>
+    <div class="dialog-body">
+        <p id="exportSummary"></p>
+        <label class="choice"><input type="radio" name="exportFormat" value="csv" checked><span><strong>CSV</strong>Opens in Excel and other spreadsheets</span></label>
+        <label class="choice"><input type="radio" name="exportFormat" value="json"><span><strong>JSON</strong>Includes full stack traces, for scripts and other tools</span></label>
+    </div>
+    <div class="dialog-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="exportConfirm">Export</button></div>
+</dialog>
+</div>
 
-    <script src="/js/app.js"></script>
+<script src="/js/app.js?v=3"></script>
 </body>
 </html>

@@ -3,391 +3,107 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel | Configuration</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/infra.css">
-    <link rel="stylesheet" href="/css/config.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <title>Sentinel | Config</title>
+    <!-- ?v= changes with the UI: css and js are cached for an hour -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/ui.css?v=3">
+    <script src="/js/shell.js?v=3"></script>
 </head>
 <body>
-    <div id="app">
-        <!-- Header -->
-        <header class="header">
-            <div class="header-left">
-                <h1>
-                    <span class="logo">🛡️</span>
-                    Sentinel
-                </h1>
-                <span class="version">v2.0</span>
-            </div>
-            <nav class="header-nav">
-                <a href="/" class="nav-link">Dashboard</a>
-                <a href="/servers.html" class="nav-link">Servers</a>
-                <a href="/vms.html" class="nav-link">VMs</a>
-                <a href="/dump-processing.html" class="nav-link">Dump Processing</a>
-                <a href="/config.html" class="nav-link active">Config</a>
-            </nav>
-            <div class="header-right">
-                <div class="auth-status" id="authStatus">
-                    <span class="auth-icon">🔒</span>
-                    <span class="auth-text">Not authenticated</span>
-                </div>
-                <button class="btn btn-icon" id="themeToggle" title="Toggle theme">
-                    🌙
-                </button>
-            </div>
-        </header>
-
-        <!-- Main Content -->
-        <main class="config-main">
-            <!-- Status Bar -->
-            <section class="config-status-bar">
-                <div class="status-item">
-                    <span class="status-label">Watch Directories</span>
-                    <span class="status-value" id="watchDirCount">0</span>
-                </div>
-                <div class="status-item">
-                    <span class="status-label">Tracked Files</span>
-                    <span class="status-value" id="trackedFileCount">0</span>
-                </div>
-                <div class="status-item">
-                    <span class="status-label">Polling Interval</span>
-                    <span class="status-value" id="pollingInterval">-</span>
-                </div>
-                <div class="status-item">
-                    <span class="status-label">Watcher Health</span>
-                    <span class="status-value" id="watcherHealth">-</span>
-                </div>
-                <div class="status-item">
-                    <span class="status-label">Config File</span>
-                    <span class="status-value config-path" id="configPath" title="Configuration file path">-</span>
-                </div>
-            </section>
-
-            <!-- Tabs -->
-            <div class="config-tabs">
-                <button class="config-tab active" data-tab="directories">
-                    📁 Watch Directories
-                </button>
-                <button class="config-tab" data-tab="patterns">
-                    📝 File Patterns
-                </button>
-                <button class="config-tab" data-tab="settings">
-                    ⚙️ Settings
-                </button>
-            </div>
-
-            <!-- Watch Directories Tab -->
-            <section class="config-section active" id="tab-directories">
-                <div class="section-header">
-                    <h2>Watch Directories</h2>
-                    <p class="section-description">
-                        Configure directories to monitor for log files. Each directory can have its own encoding and server name.
-                    </p>
-                    <button class="btn btn-primary" id="addDirectoryBtn">
-                        <span>➕</span> Add Watch Directory
-                    </button>
-                </div>
-
-                <div class="directories-list" id="directoriesList">
-                    <div class="empty-state">
-                        <div class="empty-icon">📁</div>
-                        <p>No watch directories configured</p>
-                        <p class="empty-hint">Click "Add Watch Directory" to start monitoring log files</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- File Patterns Tab -->
-            <section class="config-section" id="tab-patterns">
-                <div class="section-header">
-                    <h2>File Patterns</h2>
-                    <p class="section-description">
-                        Define which files to monitor. Uses glob patterns (e.g., *.log, *.txt).
-                    </p>
-                    <button class="btn btn-primary" id="addPatternBtn">
-                        <span>➕</span> Add Pattern
-                    </button>
-                </div>
-
-                <div class="patterns-list" id="patternsList">
-                    <div class="empty-state">
-                        <div class="empty-icon">📝</div>
-                        <p>No file patterns configured</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Settings Tab -->
-            <section class="config-section" id="tab-settings">
-                <div class="section-header">
-                    <h2>General Settings</h2>
-                    <p class="section-description">
-                        View current application settings. Changes require editing the configuration file.
-                    </p>
-                </div>
-
-                <div class="settings-grid" id="settingsGrid">
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">⏱️</span>
-                            <span class="setting-name">Polling Interval</span>
-                        </div>
-                        <div class="setting-value" id="settingPolling">-</div>
-                        <div class="setting-description">How often to check for log file changes</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">📊</span>
-                            <span class="setting-name">Max Issues</span>
-                        </div>
-                        <div class="setting-value" id="settingMaxIssues">-</div>
-                        <div class="setting-description">Maximum issues to keep in memory/database</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">🧹</span>
-                            <span class="setting-name">Issue Retention</span>
-                        </div>
-                        <div class="setting-value" id="settingRetention">-</div>
-                        <div class="setting-description">Issues not seen within this period are deleted (issueRetentionDays)</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">💾</span>
-                            <span class="setting-name">Storage Type</span>
-                        </div>
-                        <div class="setting-value" id="settingStorage">-</div>
-                        <div class="setting-description">Database storage backend</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">🌐</span>
-                            <span class="setting-name">Web Server Port</span>
-                        </div>
-                        <div class="setting-value" id="settingPort">-</div>
-                        <div class="setting-description">HTTP server port</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">🔊</span>
-                            <span class="setting-name">Sound Alerts</span>
-                        </div>
-                        <div class="setting-value" id="settingSound">-</div>
-                        <div class="setting-description">Play sounds on new issues</div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-header">
-                            <span class="setting-icon">📋</span>
-                            <span class="setting-name">Window Title</span>
-                        </div>
-                        <div class="setting-value" id="settingTitle">-</div>
-                        <div class="setting-description">Application title</div>
-                    </div>
-                </div>
-            </section>
-        </main>
-
-        <!-- Add Directory Modal -->
-        <div class="modal" id="addDirectoryModal">
-            <div class="modal-content modal-lg">
-                <div class="modal-header">
-                    <h2>Add Watch Directory</h2>
-                    <button class="modal-close" id="addDirModalClose">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <!-- Step indicator -->
-                    <div class="wizard-steps">
-                        <div class="wizard-step active" data-step="1">
-                            <span class="step-number">1</span>
-                            <span class="step-label">Select Path</span>
-                        </div>
-                        <div class="wizard-step" data-step="2">
-                            <span class="step-number">2</span>
-                            <span class="step-label">Configure</span>
-                        </div>
-                        <div class="wizard-step" data-step="3">
-                            <span class="step-number">3</span>
-                            <span class="step-label">Preview</span>
-                        </div>
-                    </div>
-
-                    <!-- Step 1: Path Selection -->
-                    <div class="wizard-panel active" id="wizardStep1">
-                        <div class="form-group">
-                            <label for="pathInput">Directory Path</label>
-                            <div class="path-input-group">
-                                <input type="text" id="pathInput" class="form-input" 
-                                       placeholder="Enter path or browse..." 
-                                       autocomplete="off">
-                                <button class="btn btn-secondary" id="browseBtn" title="Browse directories">
-                                    📂 Browse
-                                </button>
-                            </div>
-                            <div class="path-validation" id="pathValidation"></div>
-                        </div>
-
-                        <!-- Directory Browser -->
-                        <div class="directory-browser" id="directoryBrowser" style="display: none;">
-                            <div class="browser-header">
-                                <button class="btn btn-sm btn-icon" id="browserUp" title="Go up">
-                                    ⬆️
-                                </button>
-                                <span class="browser-path" id="browserPath">/</span>
-                            </div>
-                            <div class="browser-content" id="browserContent">
-                                <!-- Directory listing will be inserted here -->
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Step 2: Configuration -->
-                    <div class="wizard-panel" id="wizardStep2">
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="serverNameInput">Server Name</label>
-                                <input type="text" id="serverNameInput" class="form-input" 
-                                       placeholder="e.g., PROD-SERVER-01">
-                                <div class="form-hint">A unique identifier for this watch directory</div>
-                            </div>
-                            <div class="form-group">
-                                <label for="encodingSelect">Encoding</label>
-                                <select id="encodingSelect" class="form-select">
-                                    <option value="UTF-8">UTF-8 (Default)</option>
-                                </select>
-                                <div class="form-hint">Character encoding of log files</div>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="descriptionInput">Description (optional)</label>
-                            <textarea id="descriptionInput" class="form-textarea" rows="2"
-                                      placeholder="Optional description for this server..."></textarea>
-                        </div>
-                        <div class="form-group">
-                            <label class="checkbox-label">
-                                <input type="checkbox" id="useIconvCheck">
-                                <span>Use iconv for encoding conversion (for EBCDIC files)</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Step 3: Preview -->
-                    <div class="wizard-panel" id="wizardStep3">
-                        <div class="preview-summary">
-                            <h3>Configuration Summary</h3>
-                            <div class="preview-item">
-                                <span class="preview-label">Path:</span>
-                                <span class="preview-value" id="previewPath">-</span>
-                            </div>
-                            <div class="preview-item">
-                                <span class="preview-label">Server Name:</span>
-                                <span class="preview-value" id="previewServerName">-</span>
-                            </div>
-                            <div class="preview-item">
-                                <span class="preview-label">Encoding:</span>
-                                <span class="preview-value" id="previewEncoding">-</span>
-                            </div>
-                            <div class="preview-item">
-                                <span class="preview-label">Description:</span>
-                                <span class="preview-value" id="previewDescription">-</span>
-                            </div>
-                        </div>
-                        
-                        <div class="preview-files">
-                            <h3>Files to be Watched (<span id="previewFileCount">0</span>)</h3>
-                            <div class="files-preview-list" id="filesPreviewList">
-                                <!-- File list will be inserted here -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="wizardPrevBtn" style="display: none;">
-                        ← Previous
-                    </button>
-                    <button class="btn btn-secondary" id="wizardCancelBtn">Cancel</button>
-                    <button class="btn btn-primary" id="wizardNextBtn">
-                        Next →
-                    </button>
-                </div>
-            </div>
+<div class="frame">
+    <header class="rail" id="rail"></header>
+    <main class="page">
+        <div class="page-head">
+            <div><h1>Config</h1><p>What Sentinel watches and how it runs</p></div>
+            <button class="btn btn-primary" type="button" id="addDirectory" data-icon="plus">Add watch directory</button>
         </div>
-
-        <!-- Add Pattern Modal -->
-        <div class="modal" id="addPatternModal">
-            <div class="modal-content modal-sm">
-                <div class="modal-header">
-                    <h2>Add File Pattern</h2>
-                    <button class="modal-close" id="addPatternModalClose">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="patternInput">Pattern</label>
-                        <input type="text" id="patternInput" class="form-input" 
-                               placeholder="e.g., *.log, server-*.txt">
-                        <div class="form-hint">
-                            Use * for any characters, ? for a single character.<br>
-                            Examples: *.log, *.txt, app-*.log
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="patternCancelBtn">Cancel</button>
-                    <button class="btn btn-primary" id="patternSaveBtn">Add Pattern</button>
-                </div>
-            </div>
+        <dl class="readout" id="status"></dl>
+        <section>
+            <div class="section-head"><h2>Watch directories</h2></div>
+            <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Server</th><th scope="col">Path</th><th scope="col">State</th><th scope="col">Encoding</th><th scope="col">Files</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="directories"></tbody>
+            </table>
         </div>
-
-        <!-- Authentication Modal -->
-        <div class="modal" id="authModal">
-            <div class="modal-content modal-sm">
-                <div class="modal-header">
-                    <h2>🔐 Authentication Required</h2>
-                    <button class="modal-close" id="authModalClose">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <p class="auth-info">
-                        Admin credentials are required to make configuration changes.
-                    </p>
-                    <div class="form-group">
-                        <label for="authUsername">Username</label>
-                        <input type="text" id="authUsername" class="form-input" 
-                               placeholder="Admin username" autocomplete="username">
-                    </div>
-                    <div class="form-group">
-                        <label for="authPassword">Password</label>
-                        <input type="password" id="authPassword" class="form-input" 
-                               placeholder="Admin password" autocomplete="current-password">
-                    </div>
-                    <div class="auth-error" id="authError" style="display: none;">
-                        Invalid credentials
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="authCancelBtn">Cancel</button>
-                    <button class="btn btn-primary" id="authLoginBtn">Login</button>
-                </div>
-            </div>
+        </section>
+        <div class="columns">
+            <section>
+                <div class="section-head"><h2>File patterns</h2><button class="btn" type="button" id="addPattern" data-icon="plus">Add pattern</button></div>
+                <div class="chips" id="patterns"></div>
+                <p class="hint">Only files matching a pattern are watched. At least one is required.</p>
+            </section>
+            <section>
+                <div class="section-head"><h2>Settings</h2></div>
+                <dl class="facts" id="settings"></dl>
+                <p class="hint">Change these in the configuration file.</p>
+            </section>
         </div>
+    </main>
 
-        <!-- Confirm Delete Modal -->
-        <div class="modal" id="confirmModal">
-            <div class="modal-content modal-sm">
-                <div class="modal-header">
-                    <h2>Confirm Delete</h2>
-                    <button class="modal-close" id="confirmModalClose">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <p id="confirmMessage">Are you sure you want to delete this item?</p>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="confirmCancelBtn">Cancel</button>
-                    <button class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
-                </div>
-            </div>
-        </div>
+<dialog id="wizard" class="wide" aria-labelledby="wizardTitle">
+    <div class="dialog-head">
+        <h2 id="wizardTitle">Add watch directory</h2>
+        <button class="btn btn-quiet btn-icon" type="button" data-close data-icon="close" aria-label="Close"></button>
     </div>
+    <div class="dialog-body">
+        <ol class="steps" id="steps"><li>1. Choose path</li><li>2. Describe it</li><li>3. Check files</li></ol>
+        <form class="form" id="wizardForm" novalidate>
+            <p class="note note-error" data-error role="alert" hidden></p>
+            <div data-step="1">
+                <label for="path">Directory or file on the Sentinel server</label>
+                <div class="with-action"><input id="path" class="field mono" autocomplete="off" placeholder="/var/log/app"><button class="btn" type="button" id="browseBtn" data-icon="folder" aria-expanded="false">Browse</button></div>
+                <div id="pathResult" class="hint" role="status"></div>
+                <div class="browser" id="browser" hidden>
+                    <div class="browser-head"><button class="btn btn-quiet btn-icon" type="button" id="browserUp" data-icon="up" aria-label="Up one folder"></button><span class="mono" id="browserPath"></span></div>
+                    <div class="browser-list" id="browserList"></div>
+                </div>
+            </div>
+            <div class="form" data-step="2" hidden>
+                <div class="form-pair">
+            <div>
+                <label for="serverName">Server name</label>
+                <input id="serverName" class="field" autocomplete="off">
+                <p class="hint">Shown next to every issue. Must be unique.</p>
+            </div>
+            <div>
+                <label for="encoding">Encoding</label>
+                <select id="encoding" class="field"></select>
+            </div></div>
+            <div>
+                <label for="description">Description (optional)</label>
+                <textarea id="description" class="field" rows="2"></textarea>
+            </div>
+                <label class="check"><input type="checkbox" id="useIconv"> Convert with iconv (for EBCDIC files)</label>
+            </div>
+            <div data-step="3" hidden>
+                <dl class="facts" id="summary"></dl>
+                <h3 style="margin-top:20px" id="fileCount"></h3>
+                <ul class="file-list" id="fileList"></ul>
+            </div>
+        </form>
+    </div>
+    <div class="dialog-foot"><button class="btn push" type="button" id="wizardBack">Back</button><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" id="wizardNext" form="wizardForm">Next</button></div>
+</dialog>
+<dialog id="patternDialog" aria-labelledby="patternDialogTitle">
+    <div class="dialog-head">
+        <h2 id="patternDialogTitle">Add file pattern</h2>
+        <button class="btn btn-quiet btn-icon" type="button" data-close data-icon="close" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body">
+        <form class="form" id="patternForm" novalidate>
+            <p class="note note-error" data-error role="alert" hidden></p>
+            <div>
+                <label for="pattern">Pattern</label>
+                <input id="pattern" class="field mono" autocomplete="off" placeholder="app-*.log">
+                <p class="hint">* matches any characters, ? matches one</p>
+            </div>
+        </form>
+    </div>
+    <div class="dialog-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" form="patternForm">Add pattern</button></div>
+</dialog>
+</div>
 
-    <script src="/js/config.js"></script>
+<script src="/js/config.js?v=3"></script>
 </body>
 </html>
